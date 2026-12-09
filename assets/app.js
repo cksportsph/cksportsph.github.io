@@ -1,7 +1,7 @@
 /* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
 (function () {
   "use strict";
-  var VERSION = "20261209t";
+  var VERSION = "20261209u";
   // Product photos are served with a 10-minute browser cache and keep the same file name when replaced,
   // so tag every product/cover image URL with the site version to make replacements show immediately.
   function vurl(u) { return u ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "v=" + VERSION : u; }
