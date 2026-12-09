@@ -1,0 +1,3 @@
+# Draft store — keep closed to crawlers until Ckyr approves the launch.
+User-agent: *
+Disallow: /
