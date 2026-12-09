@@ -1,7 +1,7 @@
 /* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
 (function () {
   "use strict";
-  var VERSION = "20261209a";
+  var VERSION = "20261209b";
   // Copy for each sport. To add a sport: add it in web-tools/build_catalog.py (SPORTS), add a hero image
   // assets/img/hero-<id>.webp (+ -sm.webp), and optionally a line here. Menus, tiles and pages build themselves.
   var SPORT_COPY = {
