@@ -1,7 +1,7 @@
 /* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
 (function () {
   "use strict";
-  var VERSION = "20261209b";
+  var VERSION = "20261209c";
   // Copy for each sport. To add a sport: add it in web-tools/build_catalog.py (SPORTS), add a hero image
   // assets/img/hero-<id>.webp (+ -sm.webp), and optionally a line here. Menus, tiles and pages build themselves.
   var SPORT_COPY = {
@@ -196,16 +196,28 @@
   }
 
   /* ---------- quick view ---------- */
-  var qv = { p: null, v: null, lastFocus: null };
+  var qv = { p: null, v: null, img: 0, lastFocus: null };
+  function renderQVMedia() {
+    var p = qv.p, imgs = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
+    if (!imgs.length) { $("#qv-media").innerHTML = placeholderHTML(false); return; }
+    var i = Math.max(0, Math.min(imgs.length - 1, qv.img || 0)), m = imgs[i];
+    var h = '<img src="' + esc(m.src) + '" width="' + m.w + '" height="' + m.h + '" alt="' + esc(p.name) + '" decoding="async">';
+    if (imgs.length > 1) {
+      h += '<div class="qv-thumbs" role="group" aria-label="Product photos">' + imgs.map(function (x, k) {
+        return '<button type="button" class="qv-thumb" data-qv-img="' + k + '" aria-label="Photo ' + (k + 1) + ' of ' + imgs.length + '" aria-pressed="' + (k === i ? "true" : "false") + '">' +
+          '<img src="' + esc(x.thumb) + '" alt="" width="44" height="44" loading="lazy"></button>';
+      }).join("") + "</div>";
+    }
+    $("#qv-media").innerHTML = h;
+  }
   function openQuickView(id) {
     var p = BY_ID[id]; if (!p) return;
     qv.p = p; qv.lastFocus = document.activeElement;
     var first = p.variants.filter(function (v) { return v.inStock; })[0] || p.variants[0];
     qv.v = first;
     var sp = sportOf(p.sport);
-    $("#qv-media").innerHTML = p.image
-      ? '<img src="' + esc(p.image.src) + '" width="' + p.image.w + '" height="' + p.image.h + '" alt="' + esc(p.name) + '" decoding="async">'
-      : placeholderHTML(false);
+    qv.img = typeof first.img === "number" ? first.img : 0;
+    renderQVMedia();
     $("#qv-cat").textContent = (sp ? sp.name + " · " : "") + p.category;
     $("#qv-name").textContent = p.name;
     var opts = "";
@@ -269,7 +281,13 @@
     }
     if (t.closest("[data-close]")) { closeQuickView(); return; }
     var opt = t.closest("#qv-options .opt");
-    if (opt && qv.p) { qv.v = qv.p.variants.filter(function (v) { return v.id === opt.getAttribute("data-variant"); })[0] || qv.v; syncQV(); return; }
+    if (opt && qv.p) {
+      qv.v = qv.p.variants.filter(function (v) { return v.id === opt.getAttribute("data-variant"); })[0] || qv.v;
+      if (typeof qv.v.img === "number" && qv.v.img !== qv.img) { qv.img = qv.v.img; renderQVMedia(); }
+      syncQV(); return;
+    }
+    var th = t.closest("[data-qv-img]");
+    if (th && qv.p) { qv.img = parseInt(th.getAttribute("data-qv-img"), 10) || 0; renderQVMedia(); return; }
     var q = t.closest("[data-qv-qty]");
     if (q) { var inp = $("#qv-qty"); var n = (parseInt(inp.value, 10) || 1) + parseInt(q.getAttribute("data-qv-qty"), 10); inp.value = String(Math.max(1, Math.min(99, n))); return; }
     if (t.closest("#qv-add") && qv.p && qv.v && qv.v.inStock) {

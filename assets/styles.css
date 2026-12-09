@@ -220,6 +220,10 @@ h1,h2,h3,h4{font-family:var(--display);font-weight:700;line-height:1.05;letter-s
 .qv-grid{display:grid;grid-template-columns:1fr}
 .qv-media{position:relative;aspect-ratio:1/1;max-height:46vh;background:#fff;border-bottom:1px solid var(--line)}
 .qv-media>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6%}
+.qv-thumbs{position:absolute;left:10px;bottom:10px;display:flex;gap:8px;z-index:2}
+.qv-thumb{width:46px;height:46px;padding:2px;border:1px solid var(--line);background:#fff;cursor:pointer;border-radius:4px}
+.qv-thumb[aria-pressed="true"]{border:2px solid var(--red);padding:1px}
+.qv-media>.qv-thumbs img,.qv-thumb img{position:static;width:100%;height:100%;padding:0;object-fit:contain;display:block}
 .qv-body{padding:20px 18px 28px}
 .qv-cat{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin:0 0 6px}
 .qv-body h2{font-size:30px;margin-bottom:8px;text-transform:uppercase}
