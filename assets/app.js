@@ -1,7 +1,10 @@
 /* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
 (function () {
   "use strict";
-  var VERSION = "20261209j";
+  var VERSION = "20261209k";
+  // Product photos are served with a 10-minute browser cache and keep the same file name when replaced,
+  // so tag every product/cover image URL with the site version to make replacements show immediately.
+  function vurl(u) { return u ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "v=" + VERSION : u; }
   // Copy for each sport. To add a sport: add it in web-tools/build_catalog.py (SPORTS), add a hero image
   // assets/img/hero-<id>.webp (+ -sm.webp), and optionally a line here. Menus, tiles and pages build themselves.
   var SPORT_COPY = {
@@ -38,7 +41,7 @@
   }
   function mediaHTML(p, lazy) {
     if (!p.image) return placeholderHTML(false);
-    return '<img src="' + esc(p.image.thumb) + '" srcset="' + esc(p.image.thumb) + " 480w, " + esc(p.image.src) + ' 900w" ' +
+    return '<img src="' + esc(vurl(p.image.thumb)) + '" srcset="' + esc(vurl(p.image.thumb)) + " 480w, " + esc(vurl(p.image.src)) + ' 900w" ' +
       'sizes="(min-width:1200px) 22vw, (min-width:900px) 25vw, (min-width:600px) 33vw, 50vw" ' +
       'width="' + p.image.w + '" height="' + p.image.h + '" alt="' + esc(p.name) + '"' + (lazy ? ' loading="lazy"' : "") +
       ' decoding="async" onerror="this.onerror=null;this.parentNode.classList.add(\'img-failed\');this.outerHTML=window.CK.placeholderHTML(false)">';
@@ -89,7 +92,7 @@
       return '<div class="cat-group"><div class="cat-group-head"><h3>' + esc(s.name) + '</h3><a href="#/' + s.id + '">Shop all →</a></div><div class="cat-tiles">' +
         s.categories.map(function (c) {
           return '<a class="cat-tile' + (c.cover ? "" : " no-img") + '" href="#/' + s.id + "?cat=" + c.slug + '">' +
-            (c.cover ? '<img src="' + esc(c.cover) + '" alt="" loading="lazy" decoding="async" width="480" height="480">' : "") +
+            (c.cover ? '<img src="' + esc(vurl(c.cover)) + '" alt="" loading="lazy" decoding="async" width="480" height="480">' : "") +
             '<span class="cat-label"><strong>' + esc(c.name) + "</strong><span>" + c.count + "</span></span></a>";
         }).join("") + "</div></div>";
     }).join("");
@@ -201,11 +204,11 @@
     var p = qv.p, imgs = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
     if (!imgs.length) { $("#qv-media").innerHTML = placeholderHTML(false); return; }
     var i = Math.max(0, Math.min(imgs.length - 1, qv.img || 0)), m = imgs[i];
-    var h = '<img src="' + esc(m.src) + '" width="' + m.w + '" height="' + m.h + '" alt="' + esc(p.name) + '" decoding="async">';
+    var h = '<img src="' + esc(vurl(m.src)) + '" width="' + m.w + '" height="' + m.h + '" alt="' + esc(p.name) + '" decoding="async">';
     if (imgs.length > 1) {
       h += '<div class="qv-thumbs" role="group" aria-label="Product photos">' + imgs.map(function (x, k) {
         return '<button type="button" class="qv-thumb" data-qv-img="' + k + '" aria-label="Photo ' + (k + 1) + ' of ' + imgs.length + '" aria-pressed="' + (k === i ? "true" : "false") + '">' +
-          '<img src="' + esc(x.thumb) + '" alt="" width="44" height="44" loading="lazy"></button>';
+          '<img src="' + esc(vurl(x.thumb)) + '" alt="" width="44" height="44" loading="lazy"></button>';
       }).join("") + "</div>";
     }
     $("#qv-media").innerHTML = h;
