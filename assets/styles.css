@@ -364,3 +364,8 @@ body.no-scroll{overflow:hidden}
   .shop .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* all-categories (Dec 16, 2026): many sports in the Shop by Sport menu; sports without a hero photo */
+@media (min-width:900px){.dropdown{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));min-width:580px;gap:2px;left:auto;right:0}.dropdown a{padding:10px 14px;font-size:16px;white-space:nowrap;gap:16px}.dropdown a small{white-space:nowrap}}
+.shop-hero.no-photo{background:linear-gradient(115deg,var(--ink) 0%,var(--ink) 62%,var(--red) 62%,var(--red) 64%,var(--ink) 64%)}
+@media (min-width:900px){.qv-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}.qv-media{aspect-ratio:auto;min-height:420px}}

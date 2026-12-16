@@ -1,4 +1,4 @@
-/* CKSPORTS free order cart: items are sent to the right Messenger page per sport. No payment is taken. */
+/* CKSPORTS free order cart: items are sent to the right Messenger page (grouped by page, not by sport). No payment is taken. */
 (function () {
   "use strict";
   var STORAGE_KEY = "cksports-cart-v1";
@@ -16,13 +16,23 @@
   function peso(n) { return window.CK.peso(n); }
   function esc(s) { return window.CK.esc(s); }
   function count() { return items.reduce(function (s, l) { return s + (l.qty || 0); }, 0); }
+  // A "group" is one Messenger page; several sports can share it.
+  function groupOf(sport) { var sp = window.CK.sportOf(sport); return sp ? sp.messenger : sport; }
+  function groupInfo(g) {
+    var gs = window.CK.messengerGroups ? window.CK.messengerGroups() : [];
+    var x = gs.filter(function (y) { return y.url === g; })[0];
+    if (!x) return { url: g, name: g };
+    var inCart = x.sports.filter(function (s) { return items.some(function (l) { return l.sport === s.id; }); }).map(function (s) { return s.name; });
+    var label = inCart.length === 1 ? inCart[0] : inCart.length === 2 ? inCart.join(" & ") : inCart.length ? inCart.slice(0, -1).join(", ") + " & " + inCart[inCart.length - 1] : x.name;
+    return { url: x.url, name: label, page: x.name };
+  }
   function sportsInCart() {
-    var order = (window.CK.data ? window.CK.data.sports : []).map(function (s) { return s.id; });
+    var order = (window.CK.messengerGroups ? window.CK.messengerGroups() : []).map(function (g) { return g.url; });
     var ids = [];
-    items.forEach(function (l) { if (ids.indexOf(l.sport) < 0) ids.push(l.sport); });
+    items.forEach(function (l) { var g = groupOf(l.sport); if (ids.indexOf(g) < 0) ids.push(g); });
     return ids.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
   }
-  function linesFor(sport) { return items.filter(function (l) { return l.sport === sport; }); }
+  function linesFor(g) { return items.filter(function (l) { return groupOf(l.sport) === g; }); }
   function subtotal(lines) { return lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0); }
 
   // Re-sync saved lines with the current catalog (prices/stock may change between visits)
@@ -44,7 +54,7 @@
     var line = items.filter(function (l) { return l.key === key; })[0];
     if (line) line.qty = Math.min(99, line.qty + qty);
     else items.push({ key: key, productId: p.id, variantId: v.id, sport: p.sport, name: p.name, variant: v.label, sku: v.sku, price: v.price, qty: qty, thumb: p.image ? p.image.thumb : "" });
-    delete sent[p.sport];
+    delete sent[groupOf(p.sport)];
     save(); render();
     var badge = document.querySelector(".cart-count");
     if (badge) { badge.classList.remove("bump"); void badge.offsetWidth; badge.classList.add("bump"); setTimeout(function () { badge.classList.remove("bump"); }, 250); }
@@ -53,7 +63,7 @@
   function setQty(key, n) {
     var line = items.filter(function (l) { return l.key === key; })[0]; if (!line) return;
     if (n < 1) { removeLine(key); return; }
-    line.qty = Math.min(99, n); delete sent[line.sport]; save(); render();
+    line.qty = Math.min(99, n); delete sent[groupOf(line.sport)]; save(); render();
   }
   function removeLine(key) { items = items.filter(function (l) { return l.key !== key; }); save(); render(); }
 
@@ -70,12 +80,12 @@
     $("#order-form").hidden = items.length === 0;
     $("#drawer-note").hidden = items.length === 0;
     $("#cart-groups").innerHTML = sports.map(function (sid) {
-      var sp = window.CK.sportOf(sid) || { name: sid };
+      var sp = groupInfo(sid);
       var lines = linesFor(sid);
-      return '<section class="cart-group" data-sport="' + sid + '"><div class="cart-group-head">' + esc(sp.name) +
-        "<small>Sent to our " + esc(sp.name) + " Messenger</small></div>" +
+      return '<section class="cart-group" data-group="' + esc(sid) + '"><div class="cart-group-head">' + esc(sp.name) +
+        "<small>Sent to our " + esc(sp.page && sp.page.indexOf("Swimming") === 0 ? "Swimming" : "CKSPORTS Supplies Trading") + " Messenger</small></div>" +
         lines.map(function (l) {
-          var thumb = l.thumb ? '<div class="thumb"><img src="' + esc(l.thumb + (l.thumb.indexOf("?") >= 0 ? "&" : "?") + "v=20261209ad") + '" alt="" loading="lazy"></div>'
+          var thumb = l.thumb ? '<div class="thumb"><img src="' + esc(l.thumb + (l.thumb.indexOf("?") >= 0 ? "&" : "?") + "v=20261209ae") + '" alt="" loading="lazy"></div>'
             : '<div class="thumb ph-thumb"><img src="assets/img/logo-white-sm.webp" alt=""></div>';
           return '<div class="cart-line" data-key="' + esc(l.key) + '">' + thumb + "<div>" +
             '<p class="line-name">' + esc(l.name) + "</p>" + (l.variant ? '<p class="line-var">' + esc(l.variant) + "</p>" : '<p class="line-var">' + peso(l.price) + " each</p>") +
@@ -89,13 +99,13 @@
     }).join("");
     var multi = sports.length > 1;
     $("#send-area").innerHTML = !items.length ? "" :
-      (multi ? '<p class="send-hint">Your order has items for ' + sports.length + " sports. Each sport has its own Messenger page, so send each part separately.</p>" : "") +
+      (multi ? '<p class="send-hint">Your order goes to ' + sports.length + " Messenger pages: swimming items go to our swim shop page, everything else to CKSPORTS Supplies Trading. Send each part separately.</p>" : "") +
       sports.map(function (sid) {
-        var sp = window.CK.sportOf(sid) || { name: sid };
+        var sp = groupInfo(sid);
         var done = sent[sid];
-        return '<button type="button" class="send-btn' + (done ? " sent" : "") + '" data-send="' + sid + '">' + msgSvg +
+        return '<button type="button" class="send-btn' + (done ? " sent" : "") + '" data-send="' + esc(sid) + '">' + msgSvg +
           "<span>" + (done ? "Opened Messenger · Send " + esc(sp.name) + " again" : "Send " + esc(sp.name) + " order on Messenger") + "</span></button>" +
-          (done ? '<button type="button" class="clear-sent" data-clear="' + sid + '">Done? Remove ' + esc(sp.name) + " items from this list</button>" : "");
+          (done ? '<button type="button" class="clear-sent" data-clear="' + esc(sid) + '">Done? Remove ' + esc(sp.name) + " items from this list</button>" : "");
       }).join("");
   }
 
@@ -119,7 +129,7 @@
     err.hidden = true; return true;
   }
   function buildSummary(sid) {
-    var sp = window.CK.sportOf(sid) || { name: sid };
+    var sp = groupInfo(sid);
     var lines = linesFor(sid), out = [];
     out.push("CKSPORTS order request — " + sp.name);
     out.push("");
@@ -139,8 +149,7 @@
     return out.join("\n");
   }
   function messengerUrl(sid) {
-    var sp = window.CK.sportOf(sid);
-    return sp.messenger + "?text=" + encodeURIComponent(buildSummary(sid));
+    return groupInfo(sid).url + "?text=" + encodeURIComponent(buildSummary(sid));
   }
   function fallbackCopy(text) {
     var a = document.createElement("textarea"); a.value = text; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.left = "-9999px";
@@ -182,7 +191,7 @@
     if (t.closest("#drawer-close") || t === backdrop) { closeDrawer(); return; }
     var s = t.closest("[data-send]"); if (s) { send(s.getAttribute("data-send")); return; }
     var c = t.closest("[data-clear]");
-    if (c) { var sid = c.getAttribute("data-clear"); items = items.filter(function (l) { return l.sport !== sid; }); delete sent[sid]; save(); render(); return; }
+    if (c) { var sid = c.getAttribute("data-clear"); items = items.filter(function (l) { return groupOf(l.sport) !== sid; }); delete sent[sid]; save(); render(); return; }
     var q = t.closest("[data-line-qty]");
     if (q) { var row = q.closest(".cart-line"), key = row.getAttribute("data-key"); var cur = items.filter(function (l) { return l.key === key; })[0]; if (cur) setQty(key, cur.qty + parseInt(q.getAttribute("data-line-qty"), 10)); return; }
     var rm = t.closest(".line-remove"); if (rm) { removeLine(rm.closest(".cart-line").getAttribute("data-key")); }

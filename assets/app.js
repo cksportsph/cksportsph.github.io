@@ -1,7 +1,7 @@
 /* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
 (function () {
   "use strict";
-  var VERSION = "20261209ad";
+  var VERSION = "20261209ae";
   // Product photos are served with a 10-minute browser cache and keep the same file name when replaced,
   // so tag every product/cover image URL with the site version to make replacements show immediately.
   function vurl(u) { return u ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "v=" + VERSION : u; }
@@ -28,7 +28,15 @@
     });
   }
   function sportOf(id) { return (DATA.sports || []).filter(function (s) { return s.id === id; })[0] || null; }
-  function copyOf(s) { return SPORT_COPY[s.id] || { kicker: "Shop", title: s.name, line: "Shop " + s.name + " gear at CKSPORTS." }; }
+  function copyOf(s) { return SPORT_COPY[s.id] || { kicker: s.kicker || "Shop", title: s.name, line: s.line || ("Shop " + s.name + " gear at CKSPORTS.") }; }
+  function hasHero(s) { return s.hero !== false; }
+  // Sports that share a Messenger page are grouped (swimming has its own page; the rest go to CKSPORTS Supplies Trading).
+  function messengerGroups() {
+    var g = [], by = {};
+    DATA.sports.forEach(function (s) { if (!by[s.messenger]) { by[s.messenger] = { url: s.messenger, sports: [] }; g.push(by[s.messenger]); } by[s.messenger].sports.push(s); });
+    g.forEach(function (x) { x.name = x.sports.length === 1 ? x.sports[0].name : x.sports[0].name + " & all other sports"; });
+    return g;
+  }
   function priceText(p) {
     var inStockPrices = p.variants.filter(function (v) { return v.inStock; }).map(function (v) { return v.price; });
     var pool = inStockPrices.length ? inStockPrices : p.variants.map(function (v) { return v.price; });
@@ -75,14 +83,14 @@
     $("#mobile-sports").innerHTML = sports.map(function (s) { return '<a href="#/' + s.id + '">' + esc(s.name) + "</a>"; }).join("");
     $("#footer-sports").innerHTML = sports.map(function (s) { return '<a href="#/' + s.id + '">' + esc(s.name) + "</a>"; }).join("");
     var msgIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:#fff;stroke:none"><path d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2zm1 12.6-2.6-2.7-5 2.7 5.5-5.8 2.6 2.7 5-2.7-5.5 5.8z"/></svg>';
-    $("#contact-messenger").innerHTML = sports.map(function (s) {
-      return '<a class="msg-card" href="' + esc(s.messenger) + '" target="_blank" rel="noopener"><span class="msg-icon">' + msgIcon +
+    $("#contact-messenger").innerHTML = messengerGroups().map(function (s) {
+      return '<a class="msg-card" href="' + esc(s.url) + '" target="_blank" rel="noopener"><span class="msg-icon">' + msgIcon +
         "</span><span><strong>" + esc(s.name) + " orders</strong><small>Message us on Facebook Messenger</small></span></a>";
     }).join("");
-    $("#footer-messenger").innerHTML = sports.map(function (s) {
-      return '<a href="' + esc(s.messenger) + '" target="_blank" rel="noopener">' + esc(s.name) + " on Messenger</a>";
+    $("#footer-messenger").innerHTML = messengerGroups().map(function (s) {
+      return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + " on Messenger</a>";
     }).join("");
-    $("#hero").innerHTML = sports.map(function (s, i) {
+    $("#hero").innerHTML = sports.filter(hasHero).map(function (s, i) {
       var c = copyOf(s), H = i === 0 ? "h1" : "h2";
       return '<a class="hero-panel" href="#/' + s.id + '">' +
         '<img src="assets/img/hero-' + s.id + '-sm.webp" srcset="assets/img/hero-' + s.id + '-sm.webp 760w, assets/img/hero-' + s.id + '.webp 1280w" sizes="(min-width:900px) 50vw, 100vw" width="1280" height="720" alt=""' + (i ? ' loading="lazy"' : ' fetchpriority="high"') + ' decoding="async">' +
@@ -130,7 +138,7 @@
       return;
     }
     $("#view-shop").hidden = true; $("#view-home").hidden = false;
-    document.title = "CKSPORTS Supplies Trading | Swimming & Pickleball Gear, Valencia City";
+    document.title = "CKSPORTS Supplies Trading | Swimming, Pickleball & Sports Gear, Valencia City";
     var anchors = { about: "about", contact: "contact", shipping: "shipping" };
     if (anchors[r.path]) {
       setActiveNav(r.path === "shipping" ? "" : r.path);
@@ -154,7 +162,8 @@
   /* ---------- shop ---------- */
   function renderShopHead(s) {
     var c = copyOf(s);
-    $("#shop-hero").innerHTML = '<img src="assets/img/hero-' + s.id + '-sm.webp" srcset="assets/img/hero-' + s.id + '-sm.webp 760w, assets/img/hero-' + s.id + '.webp 1280w" sizes="100vw" alt="" width="1280" height="720" decoding="async">' +
+    $("#shop-hero").classList.toggle("no-photo", !hasHero(s));
+    $("#shop-hero").innerHTML = (hasHero(s) ? '<img src="assets/img/hero-' + s.id + '-sm.webp" srcset="assets/img/hero-' + s.id + '-sm.webp 760w, assets/img/hero-' + s.id + '.webp 1280w" sizes="100vw" alt="" width="1280" height="720" decoding="async">' : "") +
       '<div class="wrap"><p class="crumbs"><a href="#/">Home</a> / Shop by Sport</p><h1>' + esc(s.name) + "</h1><p>" + esc(c.line) + "</p></div>";
     $("#shop-search").placeholder = "Search " + s.name.toLowerCase();
     $("#shop-search").value = state.q;
@@ -329,7 +338,7 @@
   });
   window.addEventListener("hashchange", route);
 
-  window.CK = { peso: peso, esc: esc, placeholderHTML: placeholderHTML, sportOf: function (id) { return DATA ? sportOf(id) : null; }, byId: function (id) { return BY_ID[id]; }, ready: false };
+  window.CK = { peso: peso, esc: esc, placeholderHTML: placeholderHTML, sportOf: function (id) { return DATA ? sportOf(id) : null; }, messengerGroups: function () { return DATA ? messengerGroups() : []; }, byId: function (id) { return BY_ID[id]; }, ready: false };
 
   fetch("assets/products.json?v=" + VERSION).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
