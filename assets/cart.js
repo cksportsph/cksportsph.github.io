@@ -85,7 +85,7 @@
       return '<section class="cart-group" data-group="' + esc(sid) + '"><div class="cart-group-head">' + esc(sp.name) +
         "<small>Sent to our " + esc(sp.page && sp.page.indexOf("Swimming") === 0 ? "Swimming" : "CKSPORTS Supplies Trading") + " Messenger</small></div>" +
         lines.map(function (l) {
-          var thumb = l.thumb ? '<div class="thumb"><img src="' + esc(l.thumb + (l.thumb.indexOf("?") >= 0 ? "&" : "?") + "v=20261209af") + '" alt="" loading="lazy"></div>'
+          var thumb = l.thumb ? '<div class="thumb"><img src="' + esc(l.thumb + (l.thumb.indexOf("?") >= 0 ? "&" : "?") + "v=20261209ag") + '" alt="" loading="lazy"></div>'
             : '<div class="thumb ph-thumb"><img src="assets/img/logo-white-sm.webp" alt=""></div>';
           return '<div class="cart-line" data-key="' + esc(l.key) + '">' + thumb + "<div>" +
             '<p class="line-name">' + esc(l.name) + "</p>" + (l.variant ? '<p class="line-var">' + esc(l.variant) + "</p>" : '<p class="line-var">' + peso(l.price) + " each</p>") +
