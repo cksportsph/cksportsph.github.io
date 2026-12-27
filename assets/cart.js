@@ -1,7 +1,7 @@
 /* CKSPORTS cart drawer — streamlined Messenger checkout (no buyer name/address form) */
 (function () {
   "use strict";
-  var VERSION = "20261209as";
+  var VERSION = "20261209at";
   var KEY = "cksports_cart_v2";
   var items = load();
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -163,7 +163,7 @@
     sendEl.innerHTML = gids.map(function (gid) {
       return '<div class="send-card">' +
         '<p>Confirm checkout for <strong>' + esc(groupLabel(gid)) + '</strong> — you will be redirected to Messenger.</p>' +
-        '<a class="btn btn-primary btn-full" data-send="' + esc(gid) + '" href="' + esc(messengerUrl(gid)) + '" target="_blank" rel="noopener">Continue to Messenger</a>' +
+        '<a class="btn btn-primary btn-full" data-send="' + esc(gid) + '" href="' + esc(messengerUrl(gid) + "?text=" + encodeURIComponent(buildSummary(gid))) + '" target="_blank" rel="noopener">Continue to Messenger</a>' +
       '</div>';
     }).join("");
   }

@@ -1,7 +1,7 @@
 /* CKSPORTS static store — Mizuno PH inspired redesign */
 (function () {
   "use strict";
-  var VERSION = "20261209as";
+  var VERSION = "20261209at";
   var MAIN_SPORTS = ["swimming", "pickleball", "badminton", "volleyball", "basketball"];
   var MESSENGER_SWIM = "https://m.me/108331922022312";
   var MESSENGER_MAIN = "https://m.me/cksportssuppliestrading";
@@ -391,8 +391,8 @@
     if (!bn.p || !bn.v) return "";
     var vText = bn.v.label ? " (" + bn.v.label + ")" : "";
     var total = bn.v.price * bn.qty;
-    return "Hi CKSPORTS! I'd like to order: " + bn.p.name + vText +
-      (bn.qty > 1 ? " x" + bn.qty : "") + " - " + peso(total);
+    return "Hi CKSPORTS! I would like to purchase: " + bn.p.name + vText +
+      " — Qty: " + bn.qty + " (Total: " + peso(total) + ")";
   }
 
   function renderBuyNowState() {
@@ -413,7 +413,7 @@
     $("#bn-total").textContent = peso(v.price * bn.qty);
 
     var link = $("#bn-confirm-link");
-    link.href = messengerForSport(p.sport);
+    link.href = messengerForSport(p.sport) + "?text=" + encodeURIComponent(buildBuyNowMessage());
 
     $$("#bn-variants .var-btn").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-bn-var") === v.id ? "true" : "false");

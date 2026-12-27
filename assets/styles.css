@@ -1,8 +1,8 @@
 /* CKSPORTS — Mizuno PH inspired athletic ecommerce layout */
 :root {
-  --navy: #001a72;
-  --navy-dark: #001152;
-  --navy-deep: #091230;
+  --navy: #c8102e;
+  --navy-dark: #9e0b23;
+  --navy-deep: #18090c;
   --red: #d91e2a;
   --ink: #111318;
   --muted: #5a6170;
@@ -11,7 +11,7 @@
   --bg-alt: #f5f6f8;
   --radius: 8px;
   --radius-sm: 6px;
-  --shadow: 0 12px 32px rgba(9, 18, 48, 0.12);
+  --shadow: 0 12px 32px rgba(24, 9, 12, 0.12);
   --font-display: "Oswald", system-ui, -apple-system, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --max-w: 1320px;
@@ -401,12 +401,12 @@ button { cursor: pointer; }
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(9, 18, 48, 0.06) 35%, rgba(9, 18, 48, 0.78) 100%);
+  background: linear-gradient(180deg, rgba(24, 9, 12, 0.06) 35%, rgba(24, 9, 12, 0.78) 100%);
   transition: background 0.25s;
 }
 .sport-card:hover img { transform: scale(1.06); }
 .sport-card:hover::after {
-  background: linear-gradient(180deg, rgba(0, 26, 114, 0.12) 25%, rgba(0, 26, 114, 0.86) 100%);
+  background: linear-gradient(180deg, rgba(200, 16, 46, 0.14) 25%, rgba(200, 16, 46, 0.90) 100%);
 }
 .sport-card-label {
   position: absolute;
@@ -461,8 +461,8 @@ button { cursor: pointer; }
   transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 .card:hover {
-  border-color: #c5cde0;
-  box-shadow: 0 8px 24px rgba(9, 18, 48, 0.07);
+  border-color: #e3c7cc;
+  box-shadow: 0 8px 24px rgba(24, 9, 12, 0.07);
   transform: translateY(-2px);
 }
 .card-media {
@@ -597,9 +597,9 @@ button { cursor: pointer; }
 .btn-outline {
   background: #fff;
   color: var(--ink);
-  border-color: #cfd5e2;
+  border-color: #e2d0d3;
 }
-.btn-outline:hover { border-color: var(--navy); color: var(--navy); background: #f8f9fc; }
+.btn-outline:hover { border-color: var(--navy); color: var(--navy); background: #fcf8f9; }
 .btn-ghost {
   background: transparent;
   color: var(--muted);
@@ -707,7 +707,7 @@ button { cursor: pointer; }
 .chip {
   padding: 6px 13px;
   border-radius: 999px;
-  border: 1px solid #d4d9e5;
+  border: 1px solid #e5d5d8;
   background: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -795,7 +795,7 @@ button { cursor: pointer; }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 18, 48, 0.56);
+  background: rgba(24, 9, 12, 0.56);
   backdrop-filter: blur(2px);
 }
 .modal-card {
@@ -806,7 +806,7 @@ button { cursor: pointer; }
   width: 100%;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
-  box-shadow: 0 24px 64px rgba(9, 18, 48, 0.28);
+  box-shadow: 0 24px 64px rgba(24, 9, 12, 0.28);
 }
 .modal-close {
   position: absolute;
@@ -845,7 +845,7 @@ button { cursor: pointer; }
 .var-btn {
   padding: 6px 11px;
   border-radius: var(--radius-sm);
-  border: 1px solid #d0d6e4;
+  border: 1px solid #e4d2d5;
   background: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -931,7 +931,7 @@ button { cursor: pointer; }
   font-size: 12.5px;
   color: var(--muted);
   line-height: 1.45;
-  background: #f0f4ff;
+  background: #fff1f3;
   border-left: 3px solid var(--navy);
   padding: 9px 11px;
   border-radius: 4px;
@@ -949,7 +949,7 @@ button { cursor: pointer; }
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 18, 48, 0.5);
+  background: rgba(24, 9, 12, 0.5);
   z-index: 180;
 }
 .drawer {
@@ -960,7 +960,7 @@ button { cursor: pointer; }
   z-index: 190;
   display: flex;
   flex-direction: column;
-  box-shadow: -12px 0 36px rgba(9, 18, 48, 0.18);
+  box-shadow: -12px 0 36px rgba(24, 9, 12, 0.18);
 }
 .drawer-head {
   display: flex;
