@@ -1,18 +1,15 @@
-/* CKSPORTS static store: catalog, routing, quick view. Data comes from assets/products.json. */
+/* CKSPORTS static store — Mizuno PH inspired redesign */
 (function () {
   "use strict";
-  var VERSION = "20261209aq";
-  // Product photos are served with a 10-minute browser cache and keep the same file name when replaced,
-  // so tag every product/cover image URL with the site version to make replacements show immediately.
+  var VERSION = "20261209ar";
+  var MAIN_SPORTS = ["swimming", "pickleball", "badminton", "volleyball", "basketball"];
+  var MESSENGER_SWIM = "https://m.me/108331922022312";
+  var MESSENGER_MAIN = "https://m.me/cksportssuppliestrading";
+
   function vurl(u) { return u ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "v=" + VERSION : u; }
-  // Copy for each sport. To add a sport: add it in web-tools/build_catalog.py (SPORTS), add a hero image
-  // assets/img/hero-<id>.webp (+ -sm.webp), and optionally a line here. Menus, tiles and pages build themselves.
-  var SPORT_COPY = {
-    swimming: { kicker: "Pool & open water", title: "Swimming", line: "Goggles, caps, swimwear, fins and training gear for every lap." },
-    pickleball: { kicker: "Court ready", title: "Pickleball", line: "Paddles, balls, bags, grips and court gear for every level." }
-  };
+
   var DATA = null, BY_ID = {}, BY_SLUG = {};
-  var state = { sport: null, cat: "all", q: "", sort: "featured", stock: false };
+  var state = { sport: "all", cat: "all", q: "", sort: "featured", stock: false };
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
@@ -27,331 +24,689 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function sportOf(id) { return (DATA.sports || []).filter(function (s) { return s.id === id; })[0] || null; }
-  function copyOf(s) { return SPORT_COPY[s.id] || { kicker: s.kicker || "Shop", title: s.name, line: s.line || ("Shop " + s.name + " gear at CKSPORTS.") }; }
-  function hasHero(s) { return s.hero !== false; }
-  // Sports that share a Messenger page are grouped (swimming has its own page; the rest go to CKSPORTS Supplies Trading).
+  function sportOf(id) {
+    return (DATA && DATA.sports ? DATA.sports : []).filter(function (s) { return s.id === id; })[0] || null;
+  }
+  function messengerForSport(sportId) {
+    var s = sportOf(sportId);
+    if (s && s.messenger) return s.messenger;
+    return sportId === "swimming" ? MESSENGER_SWIM : MESSENGER_MAIN;
+  }
   function messengerGroups() {
     var g = [], by = {};
-    DATA.sports.forEach(function (s) { if (!by[s.messenger]) { by[s.messenger] = { url: s.messenger, sports: [] }; g.push(by[s.messenger]); } by[s.messenger].sports.push(s); });
-    g.forEach(function (x) { x.name = x.sports.length === 1 ? x.sports[0].name : x.sports[0].name + " & all other sports"; });
+    (DATA.sports || []).forEach(function (s) {
+      var u = s.messenger || (s.id === "swimming" ? MESSENGER_SWIM : MESSENGER_MAIN);
+      if (!by[u]) { by[u] = { url: u, sports: [] }; g.push(by[u]); }
+      by[u].sports.push(s);
+    });
+    g.forEach(function (x) {
+      x.name = x.sports.length === 1 ? x.sports[0].name : x.sports[0].name + " & all other sports";
+    });
     return g;
   }
+  function defaultVariant(p) {
+    var list = p.variants || [];
+    for (var i = 0; i < list.length; i++) { if (list[i].inStock) return list[i]; }
+    return list[0] || { id: p.id, label: "", price: p.minPrice || p.maxPrice || 0, inStock: !!p.inStock };
+  }
+  function maxPriceOf(p) {
+    if (typeof p.maxPrice === "number") return p.maxPrice;
+    var vs = (p.variants || []).map(function (v) { return Number(v.price) || 0; });
+    return vs.length ? Math.max.apply(null, vs) : 0;
+  }
+  function minPriceOf(p) {
+    var inStock = (p.variants || []).filter(function (v) { return v.inStock; }).map(function (v) { return Number(v.price) || 0; });
+    var pool = inStock.length ? inStock : (p.variants || []).map(function (v) { return Number(v.price) || 0; });
+    return pool.length ? Math.min.apply(null, pool) : (Number(p.minPrice) || 0);
+  }
   function priceText(p) {
-    var inStockPrices = p.variants.filter(function (v) { return v.inStock; }).map(function (v) { return v.price; });
-    var pool = inStockPrices.length ? inStockPrices : p.variants.map(function (v) { return v.price; });
+    var inStock = (p.variants || []).filter(function (v) { return v.inStock; }).map(function (v) { return Number(v.price) || 0; });
+    var pool = inStock.length ? inStock : (p.variants || []).map(function (v) { return Number(v.price) || 0; });
+    if (!pool.length) return peso(p.minPrice || p.maxPrice || 0);
     var lo = Math.min.apply(null, pool), hi = Math.max.apply(null, pool);
     return lo === hi ? peso(lo) : peso(lo) + " – " + peso(hi);
   }
   function placeholderHTML(small) {
-    return '<div class="ph"><img src="assets/img/logo-white-sm.webp" alt="" width="360" height="85" loading="lazy" decoding="async">' +
+    return '<div class="ph"><img src="assets/img/logo-white-sm.webp" alt="" width="120" height="28" loading="lazy" decoding="async">' +
       (small ? "" : "<small>Photo coming soon</small>") + "</div>";
   }
   function mediaHTML(p, lazy) {
     if (!p.image) return placeholderHTML(false);
     return '<img src="' + esc(vurl(p.image.thumb)) + '" srcset="' + esc(vurl(p.image.thumb)) + " 480w, " + esc(vurl(p.image.src)) + ' 900w" ' +
-      'sizes="(min-width:1200px) 22vw, (min-width:900px) 25vw, (min-width:600px) 33vw, 50vw" ' +
+      'sizes="(min-width:1200px) 20vw, (min-width:900px) 25vw, 50vw" ' +
       'width="' + p.image.w + '" height="' + p.image.h + '" alt="' + esc(p.name) + '"' + (lazy ? ' loading="lazy"' : "") +
-      ' decoding="async" onerror="this.onerror=null;this.parentNode.classList.add(\'img-failed\');this.outerHTML=window.CK.placeholderHTML(false)">';
-  }
-  function optLabel(p) {
-    if (p.variants.length < 2) return "";
-    return (p.option || "option").toLowerCase();
-  }
-  function cardHTML(p, lazy) {
-    var single = p.variants.length === 1;
-    var btn;
-    if (!p.inStock) btn = '<button class="btn btn-outline card-btn" data-qv="' + p.id + '">Sold out · View</button>';
-    else if (single) btn = '<button class="btn btn-dark card-btn" data-add="' + p.id + '">Add to order</button>';
-    else btn = '<button class="btn btn-dark card-btn" data-qv="' + p.id + '">Choose ' + esc(optLabel(p)) + "</button>";
-    var meta = p.variants.length > 1 ? '<span class="card-meta">' + p.variants.length + " " + esc(optLabel(p) === "size" ? "sizes" : optLabel(p) === "color" ? "colors" : "options") + "</span>" : "";
-    return '<article class="card' + (p.inStock ? "" : " is-soldout") + '" data-id="' + p.id + '">' +
-      '<button class="card-media" data-qv="' + p.id + '" aria-label="Quick view: ' + esc(p.name) + '">' + mediaHTML(p, lazy) +
-      (p.inStock ? "" : '<span class="badge sold">Sold out</span>') + "</button>" +
-      '<div class="card-body"><span class="card-cat">' + esc(p.category) + '</span>' +
-      '<h3 class="card-name"><button data-qv="' + p.id + '">' + esc(p.name) + "</button></h3>" + meta +
-      '<span class="card-price">' + priceText(p) + "</span>" + btn + "</div></article>";
+      ' decoding="async" onerror="this.onerror=null;this.outerHTML=window.CK.placeholderHTML(false)">';
   }
 
-  /* ---------- static chrome built from data ---------- */
+  function showToast(msg) {
+    var el = $("#toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+
+  function copyTextSilent(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () {});
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  /* ---------- Product Card (Always has Buy Now + Add to Cart) ---------- */
+  function cardHTML(p, opts) {
+    opts = opts || {};
+    var sportObj = sportOf(p.sport);
+    var badge = !p.inStock
+      ? '<span class="card-badge oos">Out of stock</span>'
+      : (opts.sportBadge && sportObj ? '<span class="card-badge">' + esc(sportObj.name) + '</span>' : "");
+    var varCount = (p.variants || []).length;
+    var optNote = varCount > 1 ? '<p class="card-opt">' + varCount + ' ' + esc((p.option || "options").toLowerCase()) + 's</p>' : "";
+    var disabled = p.inStock ? "" : " disabled";
+    return '<article class="card" data-product-id="' + esc(p.id) + '">' +
+      '<div class="card-media" data-open-qv="' + esc(p.id) + '">' + badge + mediaHTML(p, !!opts.lazy) + '</div>' +
+      '<div class="card-body">' +
+        '<p class="card-cat">' + esc(p.category || (sportObj ? sportObj.name : "")) + '</p>' +
+        '<h3 class="card-title" data-open-qv="' + esc(p.id) + '">' + esc(p.name) + '</h3>' +
+        '<p class="card-price">' + esc(priceText(p)) + '</p>' +
+        optNote +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-buy-now="' + esc(p.id) + '"' + disabled + '>Buy Now</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-add-cart="' + esc(p.id) + '"' + disabled + '>Add to Cart</button>' +
+        '</div>' +
+      '</div>' +
+    '</article>';
+  }
+
+  /* ---------- Header Dropdown + Mobile Nav + Homepage Sections ---------- */
   function buildChrome() {
-    var sports = DATA.sports;
-    var count = function (s) { return DATA.products.filter(function (p) { return p.sport === s.id; }).length; };
-    $("#sport-dropdown").innerHTML = sports.map(function (s) {
-      return '<a role="menuitem" href="#/' + s.id + '">' + esc(s.name) + "<small>" + count(s) + " items</small></a>";
-    }).join("");
-    $("#mobile-sports").innerHTML = sports.map(function (s) { return '<a href="#/' + s.id + '">' + esc(s.name) + "</a>"; }).join("");
-    $("#footer-sports").innerHTML = sports.map(function (s) { return '<a href="#/' + s.id + '">' + esc(s.name) + "</a>"; }).join("");
-    var msgIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:#fff;stroke:none"><path d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2zm1 12.6-2.6-2.7-5 2.7 5.5-5.8 2.6 2.7 5-2.7-5.5 5.8z"/></svg>';
-    $("#contact-messenger").innerHTML = messengerGroups().map(function (s) {
-      return '<a class="msg-card" href="' + esc(s.url) + '" target="_blank" rel="noopener"><span class="msg-icon">' + msgIcon +
-        "</span><span><strong>" + esc(s.name) + " orders</strong><small>Message us on Facebook Messenger</small></span></a>";
-    }).join("");
-    $("#footer-messenger").innerHTML = messengerGroups().map(function (s) {
-      return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + " on Messenger</a>";
-    }).join("");
-    $("#hero").innerHTML = sports.filter(hasHero).map(function (s, i) {
-      var c = copyOf(s), H = i === 0 ? "h1" : "h2";
-      return '<a class="hero-panel" href="#/' + s.id + '">' +
-        '<img src="assets/img/hero-' + s.id + '-sm.webp" srcset="assets/img/hero-' + s.id + '-sm.webp 760w, assets/img/hero-' + s.id + '.webp 1280w" sizes="(min-width:900px) 50vw, 100vw" width="1280" height="720" alt=""' + (i ? ' loading="lazy"' : ' fetchpriority="high"') + ' decoding="async">' +
-        '<div class="hero-copy"><span class="kicker">' + esc(c.kicker) + "</span><" + H + ">" + esc(c.title) + "</" + H + "><p>" + esc(c.line) + '</p><span class="btn btn-white">Shop ' + esc(s.name) + "</span></div></a>";
-    }).join("");
-    $("#category-groups").innerHTML = sports.map(function (s) {
-      return '<div class="cat-group"><div class="cat-group-head"><h3>' + esc(s.name) + '</h3><a href="#/' + s.id + '">Shop all →</a></div><div class="cat-tiles">' +
-        s.categories.map(function (c) {
-          return '<a class="cat-tile' + (c.cover ? "" : " no-img") + '" href="#/' + s.id + "?cat=" + c.slug + '">' +
-            (c.cover ? '<img src="' + esc(vurl(c.cover)) + '" alt="" loading="lazy" decoding="async" width="480" height="480">' : "") +
-            '<span class="cat-label"><strong>' + esc(c.name) + "</strong><span>" + c.count + "</span></span></a>";
-        }).join("") + "</div></div>";
-    }).join("");
-    $("#featured-grid").innerHTML = (DATA.featured || []).map(function (id) { return BY_ID[id] ? cardHTML(BY_ID[id], true) : ""; }).join("");
-    var y = $("#year"); if (y) y.textContent = String(new Date().getFullYear());
+    var sports = DATA.sports || [];
+    var mainList = MAIN_SPORTS.map(sportOf).filter(Boolean);
+    var otherList = sports.filter(function (s) { return MAIN_SPORTS.indexOf(s.id) < 0; });
+
+    // Compact Categories dropdown in header (all 18 sports)
+    var dd = $("#sport-dropdown");
+    if (dd) {
+      dd.innerHTML =
+        '<p class="drop-section-label">Main Categories</p>' +
+        '<div class="drop-grid main-five">' +
+          mainList.map(function (s) {
+            return '<a class="drop-item featured" role="menuitem" href="#/shop/' + esc(s.id) + '">' +
+              '<span>' + esc(s.name) + '</span><span class="drop-cnt">' + s.count + ' items</span></a>';
+          }).join("") +
+        '</div>' +
+        '<p class="drop-section-label secondary">More Sports</p>' +
+        '<div class="drop-grid">' +
+          otherList.map(function (s) {
+            return '<a class="drop-item" role="menuitem" href="#/shop/' + esc(s.id) + '">' +
+              '<span>' + esc(s.name) + '</span><span class="drop-cnt">' + s.count + '</span></a>';
+          }).join("") +
+        '</div>';
+    }
+
+    // Mobile nav categories list
+    var ms = $("#mobile-sports");
+    if (ms) {
+      ms.innerHTML = mainList.concat(otherList).map(function (s) {
+        return '<a href="#/shop/' + esc(s.id) + '"><span>' + esc(s.name) + '</span><span class="drop-cnt">' + s.count + '</span></a>';
+      }).join("");
+    }
+
+    // 5 Main Category Cards (athlete-in-action photos, NO subcategories upfront)
+    var sg = $("#main-sport-grid");
+    if (sg) {
+      sg.innerHTML = mainList.map(function (s) {
+        var imgSrc = vurl("assets/categories/" + s.id + ".webp");
+        return '<a class="sport-card" href="#/shop/' + esc(s.id) + '">' +
+          '<img src="' + esc(imgSrc) + '" width="900" height="1200" alt="' + esc(s.name) + ' athlete in action" decoding="async">' +
+          '<div class="sport-card-label">' +
+            '<h2 class="sport-card-title">' + esc(s.name) + '</h2>' +
+            '<span class="sport-card-meta">' + s.count + ' Products &rarr;</span>' +
+          '</div>' +
+        '</a>';
+      }).join("");
+    }
+
+    // Highlight Products: dynamically pick the single MOST EXPENSIVE product in each of the 5 main categories
+    var hg = $("#highlight-grid");
+    if (hg) {
+      var highlights = [];
+      MAIN_SPORTS.forEach(function (sid) {
+        var list = (DATA.products || []).filter(function (p) { return p.sport === sid; });
+        if (!list.length) return;
+        list.sort(function (a, b) {
+          var diff = maxPriceOf(b) - maxPriceOf(a);
+          if (diff !== 0) return diff;
+          return (b.inStock ? 1 : 0) - (a.inStock ? 1 : 0);
+        });
+        highlights.push(list[0]);
+      });
+      hg.innerHTML = highlights.map(function (p) {
+        return cardHTML(p, { sportBadge: true, lazy: false });
+      }).join("");
+    }
   }
 
-  /* ---------- routing ---------- */
-  function parseHash() {
-    var h = (location.hash || "#/").replace(/^#\/?/, "");
-    var qi = h.indexOf("?"), path = qi >= 0 ? h.slice(0, qi) : h, qs = qi >= 0 ? h.slice(qi + 1) : "";
-    var params = {};
-    qs.split("&").forEach(function (kv) { if (!kv) return; var p = kv.split("="); params[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || "").replace(/\+/g, " ")); });
-    return { path: path.replace(/\/$/, ""), params: params };
-  }
+  /* ---------- Routing & Shop Catalog View ---------- */
   function setActiveNav(key) {
-    $$(".main-nav > a").forEach(function (a) { a.classList.toggle("active", a.getAttribute("data-nav") === key); });
-    $("#shop-toggle").classList.toggle("active", key === "shop");
-  }
-  function route() {
-    closeMobileNav();
-    var r = parseHash();
-    var sport = sportOf(r.path);
-    if (sport) {
-      state.sport = sport.id;
-      state.cat = r.params.cat && sport.categories.some(function (c) { return c.slug === r.params.cat; }) ? r.params.cat : "all";
-      state.q = r.params.q || "";
-      state.sort = ["featured", "price-asc", "price-desc", "name"].indexOf(r.params.sort) >= 0 ? r.params.sort : "featured";
-      state.stock = r.params.stock === "1";
-      $("#view-home").hidden = true; $("#view-shop").hidden = false;
-      renderShopHead(sport); renderShop();
-      setActiveNav("shop");
-      document.title = sport.name + " | CKSPORTS Supplies Trading";
-      window.scrollTo(0, 0);
-      return;
-    }
-    $("#view-shop").hidden = true; $("#view-home").hidden = false;
-    document.title = "CKSPORTS Supplies Trading | Swimming, Pickleball & Sports Gear, Valencia City";
-    var anchors = { about: "about", contact: "contact", shipping: "shipping" };
-    if (anchors[r.path]) {
-      setActiveNav(r.path === "shipping" ? "" : r.path);
-      var el = document.getElementById(anchors[r.path]);
-      if (el) requestAnimationFrame(function () { el.scrollIntoView({ behavior: "auto", block: "start" }); });
-    } else {
-      setActiveNav("home");
-      window.scrollTo(0, 0);
-    }
-  }
-  function writeHash() {
-    var p = [];
-    if (state.cat !== "all") p.push("cat=" + encodeURIComponent(state.cat));
-    if (state.q) p.push("q=" + encodeURIComponent(state.q));
-    if (state.sort !== "featured") p.push("sort=" + state.sort);
-    if (state.stock) p.push("stock=1");
-    var h = "#/" + state.sport + (p.length ? "?" + p.join("&") : "");
-    if (location.hash !== h) history.replaceState(null, "", h);
+    $$(".main-nav > a").forEach(function (a) {
+      a.classList.toggle("is-active", a.getAttribute("data-nav") === key);
+    });
   }
 
-  /* ---------- shop ---------- */
-  function renderShopHead(s) {
-    var c = copyOf(s);
-    $("#shop-hero").classList.toggle("no-photo", !hasHero(s));
-    $("#shop-hero").innerHTML = (hasHero(s) ? '<img src="assets/img/hero-' + s.id + '-sm.webp" srcset="assets/img/hero-' + s.id + '-sm.webp 760w, assets/img/hero-' + s.id + '.webp 1280w" sizes="100vw" alt="" width="1280" height="720" decoding="async">' : "") +
-      '<div class="wrap"><p class="crumbs"><a href="#/">Home</a> / Shop by Sport</p><h1>' + esc(s.name) + "</h1><p>" + esc(c.line) + "</p></div>";
-    $("#shop-search").placeholder = "Search " + s.name.toLowerCase();
+  function showHome(scrollToId) {
+    $("#view-home").hidden = false;
+    $("#view-shop").hidden = true;
+    setActiveNav(scrollToId === "highlights" ? "highlights" : "home");
+    if (scrollToId) {
+      var el = document.getElementById(scrollToId);
+      if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function openShop(sportId, catSlug, q) {
+    state.sport = sportId || "all";
+    state.cat = catSlug || "all";
+    if (typeof q === "string") state.q = q;
+    $("#view-home").hidden = true;
+    $("#view-shop").hidden = false;
+    setActiveNav(state.sport === "all" ? "all" : "");
+
+    var s = state.sport !== "all" ? sportOf(state.sport) : null;
+    if (s) {
+      $("#shop-crumb").textContent = s.name;
+      $("#shop-title").textContent = s.name;
+      $("#shop-line").textContent = s.line || ("Browse " + s.name + " gear and filter by category below.");
+      // Show ONLY this sport's subcategory selector now that the user opened the sport
+      var cats = s.categories || [];
+      $("#allsport-bar").hidden = true;
+      if (cats.length > 0) {
+        $("#subcat-bar").hidden = false;
+        $("#subcat-label").textContent = s.name + " categories:";
+        $("#shop-chips").innerHTML =
+          '<button type="button" class="chip" data-cat="all" aria-pressed="' + (state.cat === "all" ? "true" : "false") + '">All (' + s.count + ')</button>' +
+          cats.map(function (c) {
+            return '<button type="button" class="chip" data-cat="' + esc(c.slug) + '" aria-pressed="' + (state.cat === c.slug ? "true" : "false") + '">' +
+              esc(c.name) + ' (' + c.count + ')</button>';
+          }).join("");
+      } else {
+        $("#subcat-bar").hidden = true;
+      }
+    } else {
+      $("#shop-crumb").textContent = "All Products";
+      $("#shop-title").textContent = state.q ? ('Search: "' + state.q + '"') : "All Products";
+      $("#shop-line").textContent = "Browse all " + (DATA.products || []).length + " items across 18 sports.";
+      $("#subcat-bar").hidden = true;
+      $("#allsport-bar").hidden = false;
+      $("#allsport-chips").innerHTML =
+        '<button type="button" class="chip" data-jump-sport="all" aria-pressed="true">All Sports (' + (DATA.products || []).length + ')</button>' +
+        (DATA.sports || []).map(function (sp) {
+          return '<button type="button" class="chip" data-jump-sport="' + esc(sp.id) + '" aria-pressed="false">' + esc(sp.name) + ' (' + sp.count + ')</button>';
+        }).join("");
+    }
+
     $("#shop-search").value = state.q;
     $("#shop-sort").value = state.sort;
     $("#shop-instock").checked = state.stock;
-    var total = DATA.products.filter(function (p) { return p.sport === s.id; }).length;
-    $("#shop-chips").innerHTML = '<button class="chip" data-cat="all">All<span>' + total + "</span></button>" +
-      s.categories.map(function (c) { return '<button class="chip" data-cat="' + c.slug + '">' + esc(c.name) + "<span>" + c.count + "</span></button>"; }).join("");
+    renderShop();
+    window.scrollTo(0, 0);
   }
-  function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
-  function filtered() {
-    var q = norm(state.q).trim(), terms = q ? q.split(/\s+/) : [];
-    var list = DATA.products.filter(function (p) {
-      if (p.sport !== state.sport) return false;
-      if (state.cat !== "all" && p.categorySlug !== state.cat) return false;
+
+  function filteredProducts() {
+    var list = (DATA.products || []).filter(function (p) {
+      if (state.sport !== "all" && p.sport !== state.sport) return false;
+      if (state.sport !== "all" && state.cat !== "all" && p.categorySlug !== state.cat) return false;
       if (state.stock && !p.inStock) return false;
-      if (terms.length) {
-        var hay = norm(p.name + " " + p.category + " " + p.variants.map(function (v) { return v.label; }).join(" "));
-        for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) < 0) return false;
+      if (state.q) {
+        var q = state.q.toLowerCase();
+        var hay = (p.name + " " + (p.category || "") + " " + (p.sport || "")).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
       }
       return true;
     });
-    var minP = function (p) { return Math.min.apply(null, p.variants.map(function (v) { return v.price; })); };
-    var sp = sportOf(state.sport), catIdx = {};
-    sp.categories.forEach(function (c, i) { catIdx[c.slug] = i; });
     var featRank = function (p) { return (p.inStock ? 0 : 2) + (p.image ? 0 : 1); };
     var cmp = {
-      "featured": function (a, b) { return featRank(a) - featRank(b) || catIdx[a.categorySlug] - catIdx[b.categorySlug] || a._i - b._i; },
-      "price-asc": function (a, b) { return minP(a) - minP(b) || a.name.localeCompare(b.name); },
-      "price-desc": function (a, b) { return minP(b) - minP(a) || a.name.localeCompare(b.name); },
+      "featured": function (a, b) { return featRank(a) - featRank(b) || a._i - b._i; },
+      "price-desc": function (a, b) { return maxPriceOf(b) - maxPriceOf(a) || a.name.localeCompare(b.name); },
+      "price-asc": function (a, b) { return minPriceOf(a) - minPriceOf(b) || a.name.localeCompare(b.name); },
       "name": function (a, b) { return a.name.localeCompare(b.name); }
-    }[state.sort];
+    }[state.sort] || function (a, b) { return a._i - b._i; };
     return list.sort(cmp);
   }
+
   function renderShop() {
-    $$("#shop-chips .chip").forEach(function (c) { c.setAttribute("aria-pressed", c.getAttribute("data-cat") === state.cat ? "true" : "false"); });
-    var list = filtered();
-    $("#shop-grid").innerHTML = list.map(function (p, i) { return cardHTML(p, i > 7); }).join("");
+    $$("#shop-chips .chip").forEach(function (c) {
+      c.setAttribute("aria-pressed", c.getAttribute("data-cat") === state.cat ? "true" : "false");
+    });
+    var list = filteredProducts();
+    $("#shop-grid").innerHTML = list.map(function (p, i) {
+      return cardHTML(p, { sportBadge: state.sport === "all", lazy: i > 7 });
+    }).join("");
     $("#shop-count").textContent = list.length + (list.length === 1 ? " product" : " products");
     $("#shop-empty").hidden = list.length > 0;
-    writeHash();
   }
 
-  /* ---------- quick view ---------- */
-  var qv = { p: null, v: null, img: 0, lastFocus: null };
+  function route() {
+    if (!DATA) return;
+    var raw = (location.hash || "#/").replace(/^#/, "");
+    var parts = raw.split("?");
+    var path = parts[0] || "/";
+    var params = new URLSearchParams(parts[1] || "");
+
+    closeDropdown();
+    closeMobileNav();
+
+    if (path === "/" || path === "") { showHome(null); return; }
+    if (path === "/highlights") { showHome("highlights"); return; }
+    if (path === "/contact" || path === "/about" || path === "/shipping") { showHome("contact"); return; }
+
+    var m = path.match(/^\/shop\/([^/]+)/);
+    if (m) {
+      var sid = decodeURIComponent(m[1]);
+      if (sid !== "all" && !sportOf(sid)) sid = "all";
+      state.q = params.get("q") || "";
+      openShop(sid, params.get("cat") || "all", state.q);
+      return;
+    }
+    showHome(null);
+  }
+
+  /* ---------- Quick View / Product Detail Modal ---------- */
+  var qv = { p: null, v: null, img: 0 };
+
   function renderQVMedia() {
     var p = qv.p, imgs = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
     if (!imgs.length) { $("#qv-media").innerHTML = placeholderHTML(false); return; }
-    var i = Math.max(0, Math.min(imgs.length - 1, qv.img || 0)), m = imgs[i];
+    var idx = Math.max(0, Math.min(imgs.length - 1, qv.img || 0)), m = imgs[idx];
     var h = '<img src="' + esc(vurl(m.src)) + '" width="' + m.w + '" height="' + m.h + '" alt="' + esc(p.name) + '" decoding="async">';
     if (imgs.length > 1) {
-      h += '<div class="qv-thumbs" role="group" aria-label="Product photos">' + imgs.map(function (x, k) {
-        return '<button type="button" class="qv-thumb" data-qv-img="' + k + '" aria-label="Photo ' + (k + 1) + ' of ' + imgs.length + '" aria-pressed="' + (k === i ? "true" : "false") + '">' +
+      h += '<div class="qv-thumbs">' + imgs.map(function (x, k) {
+        return '<button type="button" class="qv-thumb" data-qv-img="' + k + '" aria-pressed="' + (k === idx ? "true" : "false") + '">' +
           '<img src="' + esc(vurl(x.thumb)) + '" alt="" width="44" height="44" loading="lazy"></button>';
-      }).join("") + "</div>";
+      }).join("") + '</div>';
     }
     $("#qv-media").innerHTML = h;
   }
-  function openQuickView(id) {
-    var p = BY_ID[id]; if (!p) return;
-    qv.p = p; qv.lastFocus = document.activeElement;
-    var first = p.variants.filter(function (v) { return v.inStock; })[0] || p.variants[0];
-    qv.v = first;
-    var sp = sportOf(p.sport);
-    qv.img = typeof first.img === "number" ? first.img : 0;
-    renderQVMedia();
-    $("#qv-cat").textContent = (sp ? sp.name + " · " : "") + p.category;
-    $("#qv-name").textContent = p.name;
-    var opts = "";
-    if (p.variants.length > 1 || (p.variants[0] && p.variants[0].label)) {
-      opts = '<p class="opt-label">' + esc(p.option || "Option") + '<span id="qv-opt-val"></span></p><div class="opts" role="group" aria-label="' + esc(p.option || "Option") + '">' +
-        p.variants.map(function (v) {
-          return '<button type="button" class="opt' + (v.inStock ? "" : " out") + '" data-variant="' + v.id + '" aria-pressed="false"' +
-            (v.inStock ? "" : ' title="Sold out"') + ">" + esc(v.label || "Standard") + "</button>";
-        }).join("") + "</div>";
-    }
-    $("#qv-options").innerHTML = opts;
-    $("#qv-desc").innerHTML = p.description.map(function (d) { return "<p>" + esc(d) + "</p>"; }).join("");
+
+  function renderQVVariantState() {
+    var v = qv.v;
+    $("#qv-price").textContent = peso(v.price);
+    var st = $("#qv-stock");
+    st.textContent = v.inStock ? "In stock · Ready for pickup or delivery" : "Out of stock";
+    st.classList.toggle("oos", !v.inStock);
+    $("#qv-buynow").disabled = !v.inStock;
+    $("#qv-add").disabled = !v.inStock;
+    $$("#qv-variants .var-btn").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-qv-var") === v.id ? "true" : "false");
+    });
+  }
+
+  function openQuickView(pid) {
+    var p = BY_ID[pid];
+    if (!p) return;
+    qv.p = p;
+    qv.v = defaultVariant(p);
+    qv.img = 0;
+
+    var s = sportOf(p.sport);
+    $("#qv-meta").textContent = (s ? s.name + " · " : "") + (p.category || "");
+    $("#qv-title").textContent = p.name;
     $("#qv-qty").value = "1";
-    syncQV();
-    $("#quick-view").hidden = false;
-    document.body.classList.add("no-scroll");
-    setTimeout(function () { var c = $("#quick-view .modal-close"); if (c) c.focus(); }, 30);
-  }
-  function syncQV() {
-    var p = qv.p, v = qv.v;
-    $$("#qv-options .opt").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-variant") === v.id ? "true" : "false"); });
-    var ov = $("#qv-opt-val"); if (ov) ov.textContent = v.label + (v.inStock ? "" : " — sold out");
-    $("#qv-price").innerHTML = peso(v.price) + (v.inStock ? "" : "<small>Sold out</small>");
-    var add = $("#qv-add");
-    var ask = $("#qv-ask");
-    if (ask) ask.remove();
-    if (v.inStock) { add.disabled = false; add.textContent = "Add to order"; }
-    else {
-      add.disabled = true; add.textContent = "Sold out";
-      var sp = sportOf(p.sport);
-      if (sp) {
-        var t = "Hi CKSPORTS! Is this available again? " + p.name + (v.label ? " — " + v.label : "");
-        $(".qv-note").insertAdjacentHTML("beforebegin", '<a id="qv-ask" class="text-link qv-ask" target="_blank" rel="noopener" href="' + esc(sp.messenger + "?text=" + encodeURIComponent(t)) + '">Ask about restock on Messenger →</a>');
-      }
+    renderQVMedia();
+
+    var vwrap = $("#qv-variants");
+    if ((p.variants || []).length > 1) {
+      vwrap.hidden = false;
+      vwrap.innerHTML = '<p class="var-label">' + esc(p.option || "Select option") + '</p><div class="var-list">' +
+        p.variants.map(function (v) {
+          return '<button type="button" class="var-btn" data-qv-var="' + esc(v.id) + '" aria-pressed="' + (v.id === qv.v.id ? "true" : "false") + '"' + (v.inStock ? "" : " disabled") + '>' +
+            esc(v.label || "Standard") + '</button>';
+        }).join("") + '</div>';
+    } else {
+      vwrap.hidden = true;
+      vwrap.innerHTML = "";
     }
+
+    var desc = (p.description || []).map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
+    $("#qv-desc").innerHTML = desc;
+    renderQVVariantState();
+    $("#quick-view").hidden = false;
+    document.body.style.overflow = "hidden";
   }
+
   function closeQuickView() {
     $("#quick-view").hidden = true;
-    if ($("#order-drawer").getAttribute("aria-hidden") !== "false") document.body.classList.remove("no-scroll");
-    if (qv.lastFocus && qv.lastFocus.focus) qv.lastFocus.focus();
+    if ($("#buynow-modal").hidden) document.body.style.overflow = "";
   }
 
-  /* ---------- mobile nav ---------- */
+  /* ---------- Buy Now Confirmation Modal (NO Buyer Name / Address Form) ---------- */
+  var bn = { p: null, v: null, qty: 1 };
+
+  function buildBuyNowMessage() {
+    if (!bn.p || !bn.v) return "";
+    var vText = bn.v.label ? " (" + bn.v.label + ")" : "";
+    var total = bn.v.price * bn.qty;
+    return "Hi CKSPORTS! I'd like to order: " + bn.p.name + vText +
+      (bn.qty > 1 ? " x" + bn.qty : "") + " - " + peso(total);
+  }
+
+  function renderBuyNowState() {
+    var p = bn.p, v = bn.v;
+    if (!p || !v) return;
+    var thumb = p.image
+      ? '<img src="' + esc(vurl(p.image.thumb)) + '" alt="' + esc(p.name) + '">'
+      : '<img src="assets/img/logo.webp" alt="" style="opacity:0.35">';
+    $("#bn-product").innerHTML =
+      '<div class="bn-thumb">' + thumb + '</div>' +
+      '<div class="bn-info">' +
+        '<h3>' + esc(p.name) + '</h3>' +
+        (v.label ? '<p>' + esc((p.option || "Option") + ": " + v.label) + '</p>' : '<p>' + esc(p.category || "") + '</p>') +
+        '<p class="bn-unit">' + esc(peso(v.price)) + ' each</p>' +
+      '</div>';
+
+    $("#bn-qty").value = String(bn.qty);
+    $("#bn-total").textContent = peso(v.price * bn.qty);
+
+    var link = $("#bn-confirm-link");
+    link.href = messengerForSport(p.sport);
+
+    $$("#bn-variants .var-btn").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-bn-var") === v.id ? "true" : "false");
+    });
+  }
+
+  function openBuyNow(pid, variantId, qty) {
+    var p = BY_ID[pid];
+    if (!p || !p.inStock) return;
+    bn.p = p;
+    bn.v = (variantId && (p.variants || []).filter(function (x) { return x.id === variantId; })[0]) || defaultVariant(p);
+    bn.qty = Math.max(1, Math.min(99, parseInt(qty, 10) || 1));
+
+    var vwrap = $("#bn-variants");
+    if ((p.variants || []).length > 1) {
+      vwrap.hidden = false;
+      vwrap.innerHTML = '<p class="var-label">' + esc(p.option || "Select option") + '</p><div class="var-list">' +
+        p.variants.map(function (v) {
+          return '<button type="button" class="var-btn" data-bn-var="' + esc(v.id) + '" aria-pressed="' + (v.id === bn.v.id ? "true" : "false") + '"' + (v.inStock ? "" : " disabled") + '>' +
+            esc(v.label || "Standard") + '</button>';
+        }).join("") + '</div>';
+    } else {
+      vwrap.hidden = true;
+      vwrap.innerHTML = "";
+    }
+
+    $("#bn-copied").hidden = true;
+    renderBuyNowState();
+    $("#quick-view").hidden = true;
+    $("#buynow-modal").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeBuyNow() {
+    $("#buynow-modal").hidden = true;
+    if ($("#quick-view").hidden) document.body.style.overflow = "";
+  }
+
+  /* ---------- Dropdown & Mobile Nav helpers ---------- */
+  function openDropdown() {
+    var w = $("#cat-drop-wrap");
+    if (!w) return;
+    w.classList.add("open");
+    $("#shop-toggle").setAttribute("aria-expanded", "true");
+  }
+  function closeDropdown() {
+    var w = $("#cat-drop-wrap");
+    if (!w) return;
+    w.classList.remove("open");
+    $("#shop-toggle").setAttribute("aria-expanded", "false");
+  }
   function closeMobileNav() {
-    var m = $("#mobile-nav"); if (!m) return;
-    m.hidden = true; $("#menu-toggle").setAttribute("aria-expanded", "false");
-    if ($("#quick-view").hidden && $("#order-drawer").getAttribute("aria-hidden") !== "false") document.body.classList.remove("no-scroll");
+    $("#mobile-nav").hidden = true;
+    $("#menu-toggle").setAttribute("aria-expanded", "false");
   }
 
-  /* ---------- events ---------- */
-  var searchTimer;
+  /* ---------- Events ---------- */
+  var searchTimer = null;
   document.addEventListener("click", function (e) {
     var t = e.target;
-    var qvBtn = t.closest("[data-qv]");
-    if (qvBtn) { e.preventDefault(); openQuickView(qvBtn.getAttribute("data-qv")); return; }
-    var addBtn = t.closest("[data-add]");
-    if (addBtn) {
-      var p = BY_ID[addBtn.getAttribute("data-add")];
-      if (p && window.CKCart) window.CKCart.add(p, p.variants[0], 1);
-      return;
-    }
-    if (t.closest("[data-close]")) { closeQuickView(); return; }
-    var opt = t.closest("#qv-options .opt");
-    if (opt && qv.p) {
-      qv.v = qv.p.variants.filter(function (v) { return v.id === opt.getAttribute("data-variant"); })[0] || qv.v;
-      if (typeof qv.v.img === "number" && qv.v.img !== qv.img) { qv.img = qv.v.img; renderQVMedia(); }
-      syncQV(); return;
-    }
-    var th = t.closest("[data-qv-img]");
-    if (th && qv.p) { qv.img = parseInt(th.getAttribute("data-qv-img"), 10) || 0; renderQVMedia(); return; }
-    var q = t.closest("[data-qv-qty]");
-    if (q) { var inp = $("#qv-qty"); var n = (parseInt(inp.value, 10) || 1) + parseInt(q.getAttribute("data-qv-qty"), 10); inp.value = String(Math.max(1, Math.min(99, n))); return; }
-    if (t.closest("#qv-add") && qv.p && qv.v && qv.v.inStock) {
-      var n2 = Math.max(1, Math.min(99, parseInt($("#qv-qty").value, 10) || 1));
-      if (window.CKCart) window.CKCart.add(qv.p, qv.v, n2);
-      closeQuickView();
-      return;
-    }
-    var chip = t.closest("#shop-chips .chip");
-    if (chip) { state.cat = chip.getAttribute("data-cat"); renderShop(); return; }
-    if (t.closest("#shop-reset")) { state.cat = "all"; state.q = ""; state.stock = false; $("#shop-search").value = ""; $("#shop-instock").checked = false; renderShop(); return; }
-    if (t.closest("#menu-toggle")) {
-      var m = $("#mobile-nav"), open = m.hidden;
-      m.hidden = !open; $("#menu-toggle").setAttribute("aria-expanded", open ? "true" : "false");
-      document.body.classList.toggle("no-scroll", open);
-      return;
-    }
+
+    // Categories dropdown toggle
     if (t.closest("#shop-toggle")) {
-      var hd = t.closest(".has-drop"), o = !hd.classList.contains("open");
-      hd.classList.toggle("open", o); $("#shop-toggle").setAttribute("aria-expanded", o ? "true" : "false");
+      e.preventDefault();
+      var w = $("#cat-drop-wrap");
+      if (w.classList.contains("open")) closeDropdown(); else openDropdown();
       return;
     }
-    if (!t.closest(".has-drop")) { var d = $(".has-drop.open"); if (d) { d.classList.remove("open"); $("#shop-toggle").setAttribute("aria-expanded", "false"); } }
-    if (t.closest("#sport-dropdown a")) { var d2 = $(".has-drop"); d2.classList.remove("open"); }
+    if (t.closest("#open-all-sports-btn")) {
+      e.preventDefault();
+      if (window.innerWidth <= 900) {
+        $("#mobile-nav").hidden = false;
+        $("#menu-toggle").setAttribute("aria-expanded", "true");
+      } else {
+        openDropdown();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
+    if (!t.closest("#cat-drop-wrap")) closeDropdown();
+
+    // Mobile menu & search toggles
+    if (t.closest("#menu-toggle")) {
+      var nav = $("#mobile-nav");
+      var opening = nav.hidden;
+      nav.hidden = !opening;
+      $("#menu-toggle").setAttribute("aria-expanded", opening ? "true" : "false");
+      return;
+    }
+    if (t.closest("#mnav-cat-toggle")) {
+      var btn = $("#mnav-cat-toggle");
+      var exp = btn.getAttribute("aria-expanded") === "true";
+      btn.setAttribute("aria-expanded", exp ? "false" : "true");
+      $("#mobile-sports").hidden = exp;
+      return;
+    }
+    if (t.closest("#mobile-search-toggle")) {
+      var bar = $("#mobile-search-bar");
+      var show = bar.hidden;
+      bar.hidden = !show;
+      $("#mobile-search-toggle").setAttribute("aria-expanded", show ? "true" : "false");
+      if (show) $("#mobile-search-input").focus();
+      return;
+    }
+
+    // Buy Now button on product card
+    var buyBtn = t.closest("[data-buy-now]");
+    if (buyBtn) {
+      e.preventDefault();
+      openBuyNow(buyBtn.getAttribute("data-buy-now"));
+      return;
+    }
+
+    // Add to Cart button on product card
+    var addBtn = t.closest("[data-add-cart]");
+    if (addBtn) {
+      e.preventDefault();
+      var p = BY_ID[addBtn.getAttribute("data-add-cart")];
+      if (p && window.CKCart) {
+        var v = defaultVariant(p);
+        window.CKCart.add(p, v, 1);
+        showToast("Added to cart: " + p.name);
+      }
+      return;
+    }
+
+    // Open Quick View
+    var qvBtn = t.closest("[data-open-qv]");
+    if (qvBtn) {
+      e.preventDefault();
+      openQuickView(qvBtn.getAttribute("data-open-qv"));
+      return;
+    }
+
+    // Quick View controls
+    if (t.closest("#qv-close") || t.closest('[data-close="qv"]')) { closeQuickView(); return; }
+    var qvImg = t.closest("[data-qv-img]");
+    if (qvImg) { qv.img = parseInt(qvImg.getAttribute("data-qv-img"), 10) || 0; renderQVMedia(); return; }
+    var qvVar = t.closest("[data-qv-var]");
+    if (qvVar && qv.p) {
+      var found = (qv.p.variants || []).filter(function (x) { return x.id === qvVar.getAttribute("data-qv-var"); })[0];
+      if (found) { qv.v = found; renderQVVariantState(); }
+      return;
+    }
+    var qvStep = t.closest("[data-qv-step]");
+    if (qvStep) {
+      var n = (parseInt($("#qv-qty").value, 10) || 1) + parseInt(qvStep.getAttribute("data-qv-step"), 10);
+      $("#qv-qty").value = String(Math.max(1, Math.min(99, n)));
+      return;
+    }
+    if (t.closest("#qv-buynow") && qv.p && qv.v) {
+      openBuyNow(qv.p.id, qv.v.id, parseInt($("#qv-qty").value, 10) || 1);
+      return;
+    }
+    if (t.closest("#qv-add") && qv.p && qv.v && window.CKCart) {
+      var qty = Math.max(1, Math.min(99, parseInt($("#qv-qty").value, 10) || 1));
+      window.CKCart.add(qv.p, qv.v, qty);
+      closeQuickView();
+      showToast("Added to cart: " + qv.p.name);
+      return;
+    }
+
+    // Buy Now modal controls
+    if (t.closest("#bn-close") || t.closest('[data-close="bn"]')) { closeBuyNow(); return; }
+    var bnVar = t.closest("[data-bn-var]");
+    if (bnVar && bn.p) {
+      var bv = (bn.p.variants || []).filter(function (x) { return x.id === bnVar.getAttribute("data-bn-var"); })[0];
+      if (bv) { bn.v = bv; renderBuyNowState(); }
+      return;
+    }
+    var bnStep = t.closest("[data-bn-step]");
+    if (bnStep) {
+      bn.qty = Math.max(1, Math.min(99, bn.qty + parseInt(bnStep.getAttribute("data-bn-step"), 10)));
+      renderBuyNowState();
+      return;
+    }
+    if (t.closest("#bn-confirm-link")) {
+      var msg = buildBuyNowMessage();
+      copyTextSilent(msg);
+      $("#bn-copied").hidden = false;
+      showToast("Order details copied — paste in Messenger");
+      return;
+    }
+
+    // Shop subcategory & sport chips
+    var chip = t.closest("#shop-chips .chip");
+    if (chip) {
+      state.cat = chip.getAttribute("data-cat") || "all";
+      renderShop();
+      return;
+    }
+    var jump = t.closest("[data-jump-sport]");
+    if (jump) {
+      location.hash = "#/shop/" + jump.getAttribute("data-jump-sport");
+      return;
+    }
+    if (t.closest("#shop-reset")) {
+      state.cat = "all"; state.q = ""; state.stock = false; state.sort = "featured";
+      $("#shop-search").value = ""; $("#shop-instock").checked = false; $("#shop-sort").value = "featured";
+      renderShop();
+      return;
+    }
   });
+
+  // Desktop hover support for Categories dropdown
+  var dropWrap = $("#cat-drop-wrap");
+  if (dropWrap) {
+    var hoverTimer = null;
+    dropWrap.addEventListener("mouseenter", function () {
+      if (window.innerWidth > 900) { clearTimeout(hoverTimer); openDropdown(); }
+    });
+    dropWrap.addEventListener("mouseleave", function () {
+      if (window.innerWidth > 900) { hoverTimer = setTimeout(closeDropdown, 140); }
+    });
+  }
+
+  // Header search forms
+  function submitSearch(q) {
+    q = (q || "").trim();
+    $("#mobile-search-bar").hidden = true;
+    location.hash = "#/shop/all" + (q ? "?q=" + encodeURIComponent(q) : "");
+  }
+  $("#header-search-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    submitSearch($("#header-search-input").value);
+  });
+  $("#mobile-search-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    submitSearch($("#mobile-search-input").value);
+  });
+
   document.addEventListener("input", function (e) {
-    if (e.target.id === "shop-search") { clearTimeout(searchTimer); searchTimer = setTimeout(function () { state.q = e.target.value; renderShop(); }, 120); }
+    if (e.target.id === "shop-search") {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () { state.q = e.target.value; renderShop(); }, 120);
+    }
   });
   document.addEventListener("change", function (e) {
     if (e.target.id === "shop-sort") { state.sort = e.target.value; renderShop(); }
     if (e.target.id === "shop-instock") { state.stock = e.target.checked; renderShop(); }
-    if (e.target.id === "qv-qty") { var n = parseInt(e.target.value, 10); e.target.value = String(isFinite(n) ? Math.max(1, Math.min(99, n)) : 1); }
+    if (e.target.id === "qv-qty") {
+      var n = parseInt(e.target.value, 10);
+      e.target.value = String(isFinite(n) ? Math.max(1, Math.min(99, n)) : 1);
+    }
+    if (e.target.id === "bn-qty") {
+      var m = parseInt(e.target.value, 10);
+      bn.qty = isFinite(m) ? Math.max(1, Math.min(99, m)) : 1;
+      renderBuyNowState();
+    }
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { if (!$("#quick-view").hidden) closeQuickView(); closeMobileNav(); var d = $(".has-drop.open"); if (d) d.classList.remove("open"); }
+    if (e.key === "Escape") {
+      closeBuyNow();
+      closeQuickView();
+      closeDropdown();
+      closeMobileNav();
+    }
   });
   window.addEventListener("hashchange", route);
 
-  window.CK = { peso: peso, esc: esc, placeholderHTML: placeholderHTML, sportOf: function (id) { return DATA ? sportOf(id) : null; }, messengerGroups: function () { return DATA ? messengerGroups() : []; }, byId: function (id) { return BY_ID[id]; }, ready: false };
+  window.CK = {
+    version: VERSION,
+    vurl: vurl,
+    peso: peso,
+    esc: esc,
+    placeholderHTML: placeholderHTML,
+    sportOf: sportOf,
+    messengerForSport: messengerForSport,
+    messengerGroups: messengerGroups,
+    byId: function (id) { return BY_ID[id]; },
+    toast: showToast,
+    copy: copyTextSilent,
+    ready: false
+  };
 
   fetch("assets/products.json?v=" + VERSION).then(function (r) {
-    if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
   }).then(function (d) {
     DATA = d;
-    d.products.forEach(function (p, i) { p._i = i; BY_ID[p.id] = p; BY_SLUG[p.slug] = p; });
-    window.CK.data = d; window.CK.ready = true;
+    (d.products || []).forEach(function (p, i) {
+      p._i = i;
+      BY_ID[p.id] = p;
+      BY_SLUG[p.slug] = p;
+    });
+    window.CK.data = d;
+    window.CK.ready = true;
     buildChrome();
     route();
     document.dispatchEvent(new CustomEvent("ck:ready"));
   }).catch(function (err) {
-    var g = $("#featured-grid");
-    if (g) g.innerHTML = '<p>Sorry, the shop could not load. Please refresh, or message us on Messenger.</p>';
+    var g = $("#highlight-grid");
+    if (g) g.innerHTML = "<p>Sorry, the catalog could not load. Please refresh or message us on Messenger.</p>";
     if (window.console) console.warn("Catalog failed to load", err);
   });
 })();
