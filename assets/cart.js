@@ -1,7 +1,7 @@
 /* CKSPORTS cart drawer — streamlined Messenger checkout (no buyer name/address form) */
 (function () {
   "use strict";
-  var VERSION = "20261209az";
+  var VERSION = "20261209ba";
   var KEY = "cksports_cart_v2";
   var items = load();
   var $ = function (s, r) { return (r || document).querySelector(s); };

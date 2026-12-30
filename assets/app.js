@@ -1,7 +1,7 @@
 /* CKSPORTS static store — Mizuno PH inspired redesign */
 (function () {
   "use strict";
-  var VERSION = "20261209az";
+  var VERSION = "20261209ba";
   var MAIN_SPORTS = ["swimming", "pickleball", "badminton", "volleyball", "basketball"];
   var MESSENGER_SWIM = "https://m.me/108331922022312";
   var MESSENGER_MAIN = "https://m.me/cksportssuppliestrading";
